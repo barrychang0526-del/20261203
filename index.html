@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>動物園知識探險｜3D 集章遊戲</title>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<!-- Three.js is loaded with CDN fallback at the end of the document. -->
 
 <style>
 
@@ -342,6 +341,37 @@ body > canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; tou
   .dpad { grid-template-columns:repeat(3,44px); grid-template-rows:repeat(2,44px); }
   .dpad button,.zoomPad button { min-width:44px; min-height:44px; }
 }
+
+/* 手機遊戲式響應版面 */
+#mobileCount { display:none; }
+#mobileFollow,#mobileOverview { font-size:13px; }
+.mobileDevice #touchControls:not([hidden]) { display:flex; }
+@media (any-pointer:coarse), (max-width:900px) {
+  #hud { left:max(10px,env(safe-area-inset-left)); right:max(10px,env(safe-area-inset-right)); width:auto; max-width:none; padding:8px 10px; border-radius:16px; background:#fffdf5f2; }
+  #hudToggle { display:flex; justify-content:space-between; align-items:center; background:transparent; color:#294b3d; margin:0; padding:5px 4px; min-height:40px; font-size:14px; }
+  #mobileCount { display:block; color:#39835b; font-size:14px; font-weight:800; margin-left:8px; }
+  #hudDetails { max-height:calc(100dvh - 220px); overflow:auto; }
+  #hud.collapsed #hudDetails { display:none; }
+  #touchControls { bottom:max(18px,env(safe-area-inset-bottom)); }
+  .dpad { grid-template-columns:repeat(3,clamp(48px,14vw,64px)); grid-template-rows:repeat(2,clamp(48px,14vw,64px)); gap:4px; }
+  .dpad button,.zoomPad button { border-radius:16px; }
+  .zoomPad { grid-template-columns:repeat(2,48px); }
+  .zoomPad button { font-size:20px; }
+  #mobileFollow,#mobileOverview { font-size:12px; }
+  #menu .card { width:100%; max-width:440px; }
+  #quiz { align-items:end; }
+  #quiz .card { width:100%; max-width:520px; border-radius:22px 22px 12px 12px; max-height:calc(100dvh - 32px); }
+  #question { font-size:clamp(18px,5vw,23px); }
+  .answer { min-height:48px; }
+}
+@media (orientation:landscape) and (max-height:550px) {
+  #hud { right:auto; width:min(260px,42vw); }
+  #hudDetails { max-height:calc(100dvh - 165px); }
+  #quiz { align-items:center; }
+  .dpad { grid-template-columns:repeat(3,46px); grid-template-rows:repeat(2,46px); }
+  #touchControls { bottom:max(8px,env(safe-area-inset-bottom)); }
+  #quiz .card { max-height:calc(100dvh - 24px); }
+}
 </style>
 </head>
 
@@ -419,7 +449,7 @@ body > canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; tou
 ============================== -->
 
 <div id="hud" hidden>
-  <button id="hudToggle" type="button" aria-expanded="true" aria-controls="hudDetails">集章進度 ▾</button>
+  <button id="hudToggle" type="button" aria-expanded="true" aria-controls="hudDetails"><span id="hudToggleLabel">集章任務 ▾</span><span id="mobileCount">0 / 5</span></button>
   <div id="hudDetails">
 
   <div class="subtitle">ZOO EXPLORER</div>
@@ -451,6 +481,8 @@ body > canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; tou
   <div class="zoomPad">
     <button type="button" id="zoomIn" aria-label="放大">＋</button>
     <button type="button" id="zoomOut" aria-label="縮小">−</button>
+    <button type="button" id="mobileFollow">跟隨</button>
+    <button type="button" id="mobileOverview">全園</button>
   </div>
 </div>
 
@@ -517,6 +549,8 @@ body > canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; tou
 
 const $ = id => document.getElementById(id);
 
+const mobile = window.matchMedia("(any-pointer:coarse)").matches || navigator.maxTouchPoints > 1;
+if(mobile)document.body.classList.add("mobileDevice");
 const R = 70; // 圓形地圖半徑
 const CELL = 1; // 尋路網格大小
 
@@ -3117,6 +3151,7 @@ function renderStamps() {
     "集章進度 "+count+" / 5";
 
   $("stampBar").value=count;
+  $("mobileCount").textContent=count===5?"✓ 5 / 5":count+" / 5";
 
   if(count===5) {
 
@@ -3690,7 +3725,7 @@ function controls(canvas) {
     b.addEventListener("pointerdown",e=>{
       e.preventDefault();
       if(!active||quizOpen)return;
-      b.setPointerCapture(e.pointerId);
+      try{b.setPointerCapture(e.pointerId);}catch(_){}
       held.set(e.pointerId,b.dataset.key);
       keys.add(b.dataset.key);
       b.classList.add("pressed");
@@ -3708,15 +3743,16 @@ function controls(canvas) {
   toggle.onclick=()=>{
     const collapsed=$("hud").classList.toggle("collapsed");
     toggle.setAttribute("aria-expanded",String(!collapsed));
-    toggle.textContent=collapsed?"集章進度 ▸":"集章進度 ▾";
+    $("hudToggleLabel").textContent=collapsed?"集章任務 ▸":"集章任務 ▾";
   };
-  if(window.matchMedia("(max-height:500px)").matches){
+  if(mobile||window.innerWidth<=900||window.matchMedia("(max-height:500px)").matches){
     $("hud").classList.add("collapsed");
     toggle.setAttribute("aria-expanded","false");
-    toggle.textContent="集章進度 ▸";
+    $("hudToggleLabel").textContent="集章任務 ▸";
   }
+  $("mobileFollow").onclick=()=>{if(active&&!quizOpen){follow=true;zoom=36;}};
+  $("mobileOverview").onclick=()=>{if(active&&!quizOpen){follow=false;zoom=215;}};
   syncPad();
-
 
   let down=null;
   let lastX=0;
@@ -3744,7 +3780,7 @@ function controls(canvas) {
 
     drag=false;
 
-    canvas.setPointerCapture(e.pointerId);
+    try{canvas.setPointerCapture(e.pointerId);}catch(_){}
 
   });
 
@@ -3933,8 +3969,6 @@ function controls(canvas) {
 
 function setup(p) {
 
-  p.noCanvas();
-
   try {
 
     scene=new THREE.Scene();
@@ -3948,20 +3982,28 @@ function setup(p) {
     );
 
     renderer=new THREE.WebGLRenderer({
-      antialias:true
+      antialias:!mobile,
+      powerPreference:mobile?"low-power":"default"
     });
 
     renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio||1,window.matchMedia("(pointer:coarse)").matches?1:1.5)
+      Math.min(window.devicePixelRatio||1,mobile?0.85:1.5)
     );
 
     renderer.setSize(window.innerWidth,window.innerHeight);
 
-    renderer.shadowMap.enabled=!window.matchMedia("(pointer:coarse)").matches;
+    renderer.shadowMap.enabled=!mobile;
 
     renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
     document.body.appendChild(renderer.domElement);
+    renderer.domElement.addEventListener("webglcontextlost",e=>{
+      e.preventDefault(); keys.clear(); active=false;
+      $("menu").hidden=false; $("hud").hidden=true;
+      $("start").disabled=true;
+      $("loadStatus").textContent="3D 圖形連線中斷，請重新整理，或使用 Safari／Chrome 開啟。";
+    });
+    renderer.domElement.addEventListener("webglcontextrestored",()=>location.reload());
 
     focus=new THREE.Vector3();
 
@@ -4000,6 +4042,8 @@ function setup(p) {
     marker.visible=false;
 
     controls(renderer.domElement);
+    window.addEventListener("resize",()=>windowResized(p));
+    if(window.visualViewport)window.visualViewport.addEventListener("resize",()=>windowResized(p));
 
     $("start").disabled=false;
 
@@ -4023,7 +4067,7 @@ function setup(p) {
 
 function draw(p) {
 
-  if(!renderer||!marker)return;
+  if(!renderer||!marker||renderer.getContext().isContextLost())return;
 
   const dt=Math.min(p.deltaTime/1000,.05);
 
@@ -4126,27 +4170,48 @@ function windowResized(p) {
 // 三十四、啟動p5.js遊戲
 // ==============================
 
-if(
-  typeof p5==="undefined" ||
-  typeof THREE==="undefined"
-) {
-
-  $("loadStatus").textContent=
-    "函式庫未成功載入，請確認網路後重新整理。";
-
-}else {
-
-  new p5(p=>{
-
-    p.setup=()=>setup(p);
-
-    p.draw=()=>draw(p);
-
-    p.windowResized=()=>windowResized(p);
-
-  });
-
+// 原生動畫迴圈：手機無須額外載入 p5.js 即可執行相同場景。
+async function boot(){
+  const urls=[
+    "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js",
+    "https://unpkg.com/three@0.160.0/build/three.min.js"
+  ];
+  for(const url of urls){
+    if(window.THREE)break;
+    await new Promise(resolve=>{
+      const script=document.createElement("script");
+      const timer=setTimeout(()=>{script.remove();resolve();},6500);
+      const done=()=>{clearTimeout(timer);resolve();};
+      script.onload=done;script.onerror=done;
+      script.src=url;document.head.appendChild(script);
+    });
+  }
+  if(!window.THREE){
+    $("loadStatus").textContent="3D 函式庫載入失敗，請確認網路，並用 Safari 或 Chrome 重新開啟。";
+    return;
+  }
+  $("loadStatus").textContent="正在建立動物園場景…";
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const p={deltaTime:16};
+  setup(p);
+  if(!renderer||!marker||$("start").disabled)return;
+  let last=performance.now();
+  function frame(now){
+    p.deltaTime=Math.min(50,Math.max(0,now-last));
+    last=now;
+    try{draw(p);}catch(e){
+      console.error(e);keys.clear();active=false;
+      $("menu").hidden=false;$("hud").hidden=true;
+      $("start").disabled=true;
+      $("loadStatus").textContent="3D 執行失敗："+e.message;
+      return;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }
+boot().catch(e=>{$("loadStatus").textContent="載入失敗："+e.message;console.error(e);});
 
 })();
 
