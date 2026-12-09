@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>動物園知識探險｜3D 集章遊戲</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
@@ -300,6 +300,48 @@ progress {
   font-size: 75px;
 }
 
+
+/* 響應式版面與觸控操作 */
+html,body { width:100%; height:100%; height:100dvh; overscroll-behavior:none; }
+body > canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; touch-action:none; }
+#menu,#quiz,#complete { padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); overflow:auto; }
+.card { max-height:100%; max-height:calc(100dvh - 32px); overscroll-behavior:contain; }
+#hud { top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left)); }
+#hudToggle { display:none; }
+#touchControls { display:none; position:fixed; z-index:11; left:max(12px,env(safe-area-inset-left)); right:max(12px,env(safe-area-inset-right)); bottom:max(12px,env(safe-area-inset-bottom)); align-items:flex-end; justify-content:space-between; pointer-events:none; }
+.dpad { display:grid; grid-template-columns:repeat(3,48px); grid-template-rows:repeat(2,48px); gap:5px; }
+.dpad button,.zoomPad button { pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; background:#294b3de6; border:1px solid #ffffff66; box-shadow:0 2px 8px #0003; color:white; font-size:22px; padding:0; min-width:48px; min-height:48px; }
+.dpad button:active,.dpad button.pressed,.zoomPad button:active { background:#e98b22; }
+.dpad [data-key="ArrowUp"] { grid-column:2; grid-row:1; }
+.dpad [data-key="ArrowLeft"] { grid-column:1; grid-row:2; }
+.dpad [data-key="ArrowDown"] { grid-column:2; grid-row:2; }
+.dpad [data-key="ArrowRight"] { grid-column:3; grid-row:2; }
+.zoomPad { display:grid; gap:6px; }
+@media (pointer:coarse), (max-width:900px) {
+  #touchControls:not([hidden]) { display:flex; }
+  #hud { width:min(255px,calc(100vw - 20px)); padding:10px; max-height:calc(100dvh - 140px); overflow:auto; }
+  #hudToggle { display:block; width:100%; text-align:left; padding:8px; font-size:13px; margin:0 0 5px; }
+  #hud.collapsed #hudDetails { display:none; }
+  #playerName { font-size:17px; margin:4px 0; }
+  #stampList { gap:3px; margin:6px 0; }
+  .stampRow { padding:5px; font-size:12px; }
+  #hud button { min-height:34px; }
+  #status { margin:6px 0; min-height:0; }
+  .card { padding:20px; width:min(440px,100%); }
+  input[type=text],input[type=color] { font-size:16px; }
+  #answers { gap:8px; margin:12px 0; }
+  .answer { min-height:46px; padding:11px; }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #hud { width:210px; max-height:calc(100dvh - 126px); }
+  .card { padding:14px 20px; }
+  h1 { font-size:23px; }
+  #question { font-size:19px; }
+  #answers { grid-template-columns:1fr 1fr; }
+  #form .check { margin:6px 0; padding:6px; }
+  .dpad { grid-template-columns:repeat(3,44px); grid-template-rows:repeat(2,44px); }
+  .dpad button,.zoomPad button { min-width:44px; min-height:44px; }
+}
 </style>
 </head>
 
@@ -365,7 +407,7 @@ progress {
   </small>
 
   <small>
-    方向鍵移動／滑鼠點擊尋路／拖曳旋轉／滾輪縮放
+    鍵盤或觸控方向鍵移動／點擊地面尋路／拖曳旋轉／滾輪或按鈕縮放
   </small>
 
 </form>
@@ -377,6 +419,8 @@ progress {
 ============================== -->
 
 <div id="hud" hidden>
+  <button id="hudToggle" type="button" aria-expanded="true" aria-controls="hudDetails">集章進度 ▾</button>
+  <div id="hudDetails">
 
   <div class="subtitle">ZOO EXPLORER</div>
 
@@ -394,8 +438,20 @@ progress {
   <button id="overview">全園視角</button>
   <button id="reset">重新設定</button>
 
-  <small>↑ ↓ ← → 移動角色</small>
-
+  <small>方向鍵／觸控方向鍵移動；點擊地面尋路</small>
+  </div>
+</div>
+<div id="touchControls" hidden aria-label="觸控遊戲操作">
+  <div class="dpad">
+    <button type="button" data-key="ArrowUp" aria-label="向前">↑</button>
+    <button type="button" data-key="ArrowLeft" aria-label="向左">←</button>
+    <button type="button" data-key="ArrowDown" aria-label="向後">↓</button>
+    <button type="button" data-key="ArrowRight" aria-label="向右">→</button>
+  </div>
+  <div class="zoomPad">
+    <button type="button" id="zoomIn" aria-label="放大">＋</button>
+    <button type="button" id="zoomOut" aria-label="縮小">−</button>
+  </div>
 </div>
 
 <!-- ==============================
@@ -3614,9 +3670,58 @@ function updatePlayer(dt) {
 // ==============================
 
 function controls(canvas) {
+  const pad = $("touchControls");
+  const held = new Map();
+  function release(e) {
+    const key = held.get(e.pointerId);
+    if (!key) return;
+    held.delete(e.pointerId);
+    if (![...held.values()].includes(key)) {
+      keys.delete(key);
+      const button=pad.querySelector('[data-key="'+key+'"]');
+      if(button)button.classList.remove("pressed");
+    }
+  }
+  function clearTouch() {
+    held.clear();
+    pad.querySelectorAll(".pressed").forEach(b=>b.classList.remove("pressed"));
+  }
+  pad.querySelectorAll("[data-key]").forEach(b=>{
+    b.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      if(!active||quizOpen)return;
+      b.setPointerCapture(e.pointerId);
+      held.set(e.pointerId,b.dataset.key);
+      keys.add(b.dataset.key);
+      b.classList.add("pressed");
+    });
+    ["pointerup","pointercancel","lostpointercapture"].forEach(n=>b.addEventListener(n,release));
+  });
+  window.addEventListener("blur",clearTouch);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTouch();});
+  const syncPad=()=>{pad.hidden=!active||quizOpen;if(pad.hidden){clearTouch();}};
+  const observer=new MutationObserver(syncPad);
+  ["menu","quiz","complete","hud"].forEach(id=>observer.observe($(id),{attributes:true,attributeFilter:["hidden"]}));
+  $("zoomIn").onclick=()=>{if(active&&!quizOpen)zoom=Math.max(12,zoom/1.22);};
+  $("zoomOut").onclick=()=>{if(active&&!quizOpen)zoom=Math.min(330,zoom*1.22);};
+  const toggle=$("hudToggle");
+  toggle.onclick=()=>{
+    const collapsed=$("hud").classList.toggle("collapsed");
+    toggle.setAttribute("aria-expanded",String(!collapsed));
+    toggle.textContent=collapsed?"集章進度 ▸":"集章進度 ▾";
+  };
+  if(window.matchMedia("(max-height:500px)").matches){
+    $("hud").classList.add("collapsed");
+    toggle.setAttribute("aria-expanded","false");
+    toggle.textContent="集章進度 ▸";
+  }
+  syncPad();
+
 
   let down=null;
   let lastX=0;
+  let lastY=0;
+  let pointerId=null;
   let drag=false;
 
   const ray=new THREE.Raycaster();
@@ -3629,11 +3734,13 @@ function controls(canvas) {
 
   canvas.addEventListener("pointerdown",e=>{
 
-    if(e.button!==0||quizOpen)return;
+    if(e.button!==0||quizOpen||pointerId!==null)return;
+    pointerId=e.pointerId;
 
     down={x:e.clientX,y:e.clientY};
 
     lastX=e.clientX;
+    lastY=e.clientY;
 
     drag=false;
 
@@ -3643,7 +3750,7 @@ function controls(canvas) {
 
   canvas.addEventListener("pointermove",e=>{
 
-    if(!down)return;
+    if(!down||e.pointerId!==pointerId)return;
 
     if(Math.hypot(
       e.clientX-down.x,
@@ -3654,19 +3761,19 @@ function controls(canvas) {
 
       az-=(e.clientX-lastX)*.008;
 
-      el=50-30*Math.max(
-        0,Math.min(1,e.clientY/window.innerHeight)
-      );
+      el=Math.max(20,Math.min(75,el+(e.clientY-lastY)*.15));
 
     }
 
     lastX=e.clientX;
+    lastY=e.clientY;
 
   });
 
   canvas.addEventListener("pointerup",e=>{
 
-    if(!down)return;
+    if(!down||e.pointerId!==pointerId)return;
+    pointerId=null;
 
     const click=!drag&&Math.hypot(
       e.clientX-down.x,
@@ -3720,11 +3827,9 @@ function controls(canvas) {
 
   });
 
-  canvas.addEventListener("pointercancel",()=>{
-
-    down=null;
-
-  });
+  const cancelPointer=e=>{if(e.pointerId===pointerId){down=null;pointerId=null;}};
+  canvas.addEventListener("pointercancel",cancelPointer);
+  canvas.addEventListener("lostpointercapture",cancelPointer);
 
   canvas.addEventListener("wheel",e=>{
 
@@ -3838,7 +3943,7 @@ function setup(p) {
 
     camera=new THREE.PerspectiveCamera(
       42,
-      p.windowWidth/p.windowHeight,
+      Math.max(1,window.innerWidth)/Math.max(1,window.innerHeight),
       .1,800
     );
 
@@ -3847,12 +3952,12 @@ function setup(p) {
     });
 
     renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio,1.5)
+      Math.min(window.devicePixelRatio||1,window.matchMedia("(pointer:coarse)").matches?1:1.5)
     );
 
-    renderer.setSize(p.windowWidth,p.windowHeight);
+    renderer.setSize(window.innerWidth,window.innerHeight);
 
-    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.enabled=!window.matchMedia("(pointer:coarse)").matches;
 
     renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
@@ -3983,7 +4088,7 @@ function draw(p) {
   // 讓全園視角在直立視窗也能看見地圖
 
   const distance=follow
-    ?zoom
+    ?zoom*Math.max(1,.65/camera.aspect)
     :zoom*Math.max(1,1/camera.aspect);
 
   camera.position.set(
@@ -4010,11 +4115,10 @@ function windowResized(p) {
 
   if(!renderer)return;
 
-  camera.aspect=p.windowWidth/p.windowHeight;
-
+  const w=Math.max(1,window.innerWidth),h=Math.max(1,window.innerHeight);
+  camera.aspect=w/h;
   camera.updateProjectionMatrix();
-
-  renderer.setSize(p.windowWidth,p.windowHeight);
+  renderer.setSize(w,h);
 
 }
 
