@@ -378,6 +378,11 @@ body > canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; tou
 #qualityInfo { font-size:11px; color:#587266; margin:5px 0; }
 #qualityPanel { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 #mobileQuality { grid-column:1 / -1; min-height:40px; font-size:12px; }
+#buildInfo { font-size:11px; color:#426455; text-align:right; letter-spacing:.3px; padding:0 4px 2px; }
+@media (any-pointer:coarse), (max-width:900px) {
+  #hudToggle { min-height:32px; }
+  #mobileQuality { min-height:44px; font-size:13px; }
+}
 </style>
 </head>
 
@@ -456,6 +461,7 @@ body > canvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; tou
 
 <div id="hud" hidden>
   <button id="hudToggle" type="button" aria-expanded="true" aria-controls="hudDetails"><span id="hudToggleLabel">集章任務 ▾</span><span id="mobileCount">0 / 5</span></button>
+  <div id="buildInfo" aria-label="網站版本與渲染倍率">V5 · HD</div>
   <div id="hudDetails">
 
   <div class="subtitle">ZOO EXPLORER</div>
@@ -560,13 +566,13 @@ const $ = id => document.getElementById(id);
 const mobile = window.matchMedia("(any-pointer:coarse)").matches || navigator.maxTouchPoints > 1;
 if(mobile)document.body.classList.add("mobileDevice");
 // 三種畫質模式：自動、高清、流暢。
-let qualityMode=0;
+let qualityMode=mobile?1:0;
 let autoRatio=mobile?1.5:1.75;
 let appliedRatio=0;
 let qualitySample=0, qualityFrames=0, qualityCooldown=0;
 function qualityLimit(){
-  const cap=qualityMode===1?3:qualityMode===2?1:2;
-  const budget=qualityMode===1?3500000:qualityMode===2?900000:2000000;
+  const cap=qualityMode===1?3:qualityMode===2?1:2.5;
+  const budget=qualityMode===1?6500000:qualityMode===2?900000:2800000;
   return Math.min(window.devicePixelRatio||1,cap,Math.sqrt(budget/Math.max(1,window.innerWidth*window.innerHeight)));
 }
 function applyQuality(){
@@ -581,6 +587,7 @@ function applyQuality(){
   $("qualityButton").textContent="畫質："+names[qualityMode];
   $("mobileQuality").textContent=names[qualityMode]+"畫質";
   $("qualityInfo").textContent="渲染倍率 "+ratio.toFixed(2)+"×";
+  $("buildInfo").textContent="V5 · "+ratio.toFixed(1)+"×";
 }
 function cycleQuality(){
   qualityMode=(qualityMode+1)%3;
@@ -856,9 +863,12 @@ function tag(text,color="#35684e",w=5) {
   const t = new THREE.CanvasTexture(c);
 
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  t.minFilter=THREE.LinearMipmapLinearFilter;
+  t.magFilter=THREE.LinearFilter;
 
   const s = new THREE.Sprite(
-    new THREE.SpriteMaterial({map:t})
+    new THREE.SpriteMaterial({map:t, toneMapped:false})
   );
 
   s.scale.set(w,w/4,1);
@@ -4046,6 +4056,7 @@ function setup(p) {
     applyQuality();
 
     renderer.setSize(window.innerWidth,window.innerHeight);
+    renderer.outputColorSpace=THREE.SRGBColorSpace;
 
     renderer.shadowMap.enabled=!mobile;
 
@@ -4103,7 +4114,7 @@ function setup(p) {
     $("start").disabled=false;
 
     $("loadStatus").textContent=
-      "園區已載入，請開始遊戲！";
+      "V5 高清版｜園區已載入，請開始遊戲！";
 
   }catch(e) {
 
@@ -4188,7 +4199,7 @@ function draw(p) {
   // 讓全園視角在直立視窗也能看見地圖
 
   const distance=follow
-    ?zoom*Math.max(1,.65/camera.aspect)
+    ?zoom*Math.max(1,.48/camera.aspect)
     :zoom*Math.max(1,1/camera.aspect);
 
   camera.position.set(
